@@ -309,7 +309,37 @@ export const leadService = {
     }
     
     await storage.assignLead(leadId, (req as any).verifiedUser.organizationId, assignedTo, assignedBy, notes);
-    
+    // 🚀 Auto-progress Universe → Qualified when assigned to analyst
+    try {
+      const orgId = (req as any).verifiedUser.organizationId;
+      const lead = await storage.getLead(leadId, orgId);
+
+      // Make sure a lead was found before checking properties
+      if (lead && lead.stage === 'universe' && assignedTo) {
+        const assignedUser = await storage.getUser(assignedTo);
+
+        // Ensure the assigned user is an analyst
+        if (assignedUser && assignedUser.role === 'analyst') {
+          await storage.updateLead(leadId, orgId, { stage: 'qualified' });
+
+          await ActivityLogService.logActivity({
+            organizationId: orgId,
+            leadId: lead.id,
+            companyId: lead.companyId,
+            userId: assignedBy,
+            action: 'lead_auto_qualified_on_assignment',
+            entityType: 'lead',
+            entityId: lead.id,
+            description: `Lead auto-moved from Universe to Qualified after being assigned to analyst ${
+              assignedUser.firstName || assignedUser.email
+            }`,
+          });
+        }
+      }
+    } catch (autoQualifyError) {
+      console.error('Auto-qualification on assignment failed:', autoQualifyError);
+    }
+
     // Log the assignment activity
     try {
       const currentUser = (req as any).verifiedUser || await storage.getUser(assignedBy);

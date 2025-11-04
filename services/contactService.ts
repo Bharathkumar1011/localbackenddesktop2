@@ -43,7 +43,8 @@ export const contactService = {
                 primaryContact.designation && 
                 primaryContact.linkedinProfile) {
               await storage.updateLead(lead.id, currentUser.organizationId, {
-                stage: 'qualified'
+                // stage: 'qualified'
+                stage: 'outreach'
               });
               
               await ActivityLogService.logActivity({
@@ -51,10 +52,10 @@ export const contactService = {
                 leadId: lead.id,
                 companyId: validatedData.companyId,
                 userId: currentUser.id,
-                action: 'lead_auto_qualified',
+                action: 'lead_auto_outreach',
                 entityType: 'lead',
                 entityId: lead.id,
-                description: `Lead auto-qualified: Primary contact ${primaryContact.name} has complete required information`
+                description: `Lead auto-outreach: Primary contact ${primaryContact.name} has complete required information`
               });
             }
           }
@@ -114,7 +115,8 @@ export const contactService = {
                 primaryContact.designation && 
                 primaryContact.linkedinProfile) {
               await storage.updateLead(lead.id, currentUser.organizationId, {
-                stage: 'qualified'
+                // stage: 'qualified'
+                stage: 'outreach'
               });
               
               await ActivityLogService.logActivity({
@@ -122,10 +124,10 @@ export const contactService = {
                 leadId: lead.id,
                 companyId: contact.companyId,
                 userId: currentUser.id,
-                action: 'lead_auto_qualified',
+                action: 'lead_auto_outreach',
                 entityType: 'lead',
                 entityId: lead.id,
-                description: `Lead auto-qualified: Primary contact ${primaryContact.name} has complete required information`
+                description: `Lead auto-outreach: Primary contact ${primaryContact.name} has complete required information`
               });
             }
           }
