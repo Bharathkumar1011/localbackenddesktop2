@@ -9,7 +9,9 @@
   import { emailService } from './smtpEmailService';
   import { z } from 'zod';
   import session from 'express-session';
-  
+
+  import { db } from "./db";
+  import { leads } from "./shared/schema";
   // Import route modules
   import { userRoutes } from './routes/userRoutes.js';
   import { companyRoutes } from './routes/companyRoutes.js';
@@ -120,6 +122,7 @@ import { validateIntParam, validateResourceExists, validateStage } from "./middl
     
     next();
   };
+  
 
   // Conditional auth middleware
   const authMiddleware = USE_MOCK_AUTH ? mockAuthMiddleware : isAuthenticated;
@@ -146,6 +149,12 @@ import { validateIntParam, validateResourceExists, validateStage } from "./middl
       }));
       console.log('✅ Session middleware configured for mock auth');
     }
+       // 🔍 Global request logger (for debugging route flow)
+  app.use((req, res, next) => {
+    console.log(`➡️ [${req.method}] ${req.path}`);
+    console.log('Session data:', req.session);
+    next();
+  });
 
     // NOW setup mock auth routes
     if (USE_MOCK_AUTH) {
@@ -831,7 +840,7 @@ import { validateIntParam, validateResourceExists, validateStage } from "./middl
         const csvContent = [csvHeaders, ...sampleData]
           .map(row => row.map(field => `"${field}"`).join(','))
           .join('\n');
-
+    console.log('Generated CSV Sample:\n', csvContent); // Debug log
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename="company_upload_sample.csv"');
         res.send(csvContent);
@@ -841,160 +850,366 @@ import { validateIntParam, validateResourceExists, validateStage } from "./middl
       }
     });
 
+   
+
     // Upload and process CSV file
-    app.post('/api/companies/csv-upload', authMiddleware, requireRole(['partner', 'admin','analyst']), async (req: any, res) => {
-      try {
-        const currentUser = req.verifiedUser;
-        if (!currentUser || !currentUser.organizationId) {
-          return res.status(401).json({ message: 'User organization not found' });
-        }
+    // app.post('/api/companies/csv-upload', authMiddleware, requireRole(['partner', 'admin','analyst']), async (req: any, res) => {
+    //   try {
+    //     const currentUser = req.verifiedUser;
+    //     if (!currentUser || !currentUser.organizationId) {
+    //       return res.status(401).json({ message: 'User organization not found' });
+    //     }
 
-        const { csvData } = req.body;
-        if (!csvData || typeof csvData !== 'string') {
-          return res.status(400).json({ message: 'CSV data is required' });
-        }
+    //     const { csvData } = req.body;
+    //     if (!csvData || typeof csvData !== 'string') {
+    //       return res.status(400).json({ message: 'CSV data is required' });
+    //     }
 
-        const organizationId = currentUser.organizationId;
+    //     const organizationId = currentUser.organizationId;
 
-        // Parse CSV data
-        const lines = csvData.split('\n').filter(line => line.trim());
-        if (lines.length < 2) {
-          return res.status(400).json({ message: 'CSV must contain header row and at least one data row' });
-        }
+    //     // Parse CSV data
+    //     const lines = csvData.split('\n').filter(line => line.trim());
+    //     if (lines.length < 2) {
+    //       return res.status(400).json({ message: 'CSV must contain header row and at least one data row' });
+    //     }
 
-        const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
-        const results = {
-          totalRows: lines.length - 1,
-          successfulCompanies: 0,
-          successfulContacts: 0,
-          errors: [] as Array<{ row: number; error: string }>
-        };
+    //     const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
+    //     const results = {
+    //       totalRows: lines.length - 1,
+    //       successfulCompanies: 0,
+    //       successfulContacts: 0,
+    //       errors: [] as Array<{ row: number; error: string }>
+    //     };
 
-        // Process each data row
-        for (let i = 1; i < lines.length; i++) {
-          try {
-            const values = lines[i].split(',').map(v => v.replace(/"/g, '').trim());
+    //      // ✅ NEW: Collect newly created company IDs for response
+    //      const createdCompanyIds: number[] = [];
+
+    //     // Process each data row
+    //     for (let i = 1; i < lines.length; i++) {
+    //       try {
+    //         const values = lines[i].split(',').map(v => v.replace(/"/g, '').trim());
             
-            if (values.length !== headers.length) {
-              results.errors.push({ row: i + 1, error: 'Column count mismatch' });
-              continue;
-            }
+    //         if (values.length !== headers.length) {
+    //           results.errors.push({ row: i + 1, error: 'Column count mismatch' });
+    //           continue;
+    //         }
 
-            // Extract company data
-            const companyData = {
-              name: values[0] || '',
-              sector: values[1] || null,
-              subSector: values[2] || null,
-              location: values[3] || null,
-              foundedYear: values[4] ? parseInt(values[4]) : null,
-              businessDescription: values[5] || null,
-              products: values[6] || null,
-              website: values[7] || null,
-              industry: values[8] || null,
-              financialYear: values[9] || null,
-              revenueInrCr: values[10] || null,
-              ebitdaInrCr: values[11] || null,
-              patInrCr: values[12] || null
-            };
+    //         // Extract company data
+    //         const companyData = {
+    //           name: values[0] || '',
+    //           sector: values[1] || null,
+    //           subSector: values[2] || null,
+    //           location: values[3] || null,
+    //           // foundedYear: values[4] ? parseInt(values[4]) : null,
+    //           foundedYear: parseNumber(values[4]),
+    //           businessDescription: values[5] || null,
+    //           products: values[6] || null,
+    //           website: values[7] || null,
+    //           industry: values[8] || null,
+    //           financialYear: values[9] || null,
+    //           revenueInrCr: values[10] || null,
+    //           ebitdaInrCr: values[11] || null,
+    //           patInrCr: values[12] || null
+    //         };
 
-            // Validate required fields (same as individual form)
-            if (!companyData.name) {
-              results.errors.push({ row: i + 1, error: 'Company name is required' });
-              continue;
-            }
-            if (!companyData.sector) {
-              results.errors.push({ row: i + 1, error: 'Sector is required' });
-              continue;
-            }
+    //         // Validate required fields (same as individual form)
+    //         if (!companyData.name) {
+    //           results.errors.push({ row: i + 1, error: 'Company name is required' });
+    //           continue;
+    //         }
+    //         if (!companyData.sector) {
+    //           results.errors.push({ row: i + 1, error: 'Sector is required' });
+    //           continue;
+    //         }
 
-            // Create company with deduplication (same logic as individual form)
-            const { company, isExisting } = await storage.createCompanyWithDeduplication(companyData, organizationId);
-            if (!isExisting) {
-              results.successfulCompanies++;
-            }
+    //         // Create company with deduplication (same logic as individual form)
+    //         const { company, isExisting } = await storage.createCompanyWithDeduplication(companyData, organizationId);
+    //         if (!isExisting) {
+    //           results.successfulCompanies++;
+    //           createdCompanyIds.push(company.id); // ✅ collect new company ID   
+    //         }
 
-            // Create lead for the company (only if company is new or no existing lead)
-            const existingLeads = await storage.getLeadsByCompany(company.id, organizationId);
-            if (existingLeads.length === 0) {
-              // Extract assignment data if provided (optional in CSV)
-              const assignedTo = values[18] || null; // Optional assignedTo field in CSV
-              const universeStatus = assignedTo ? 'assigned' : 'open';
+    //         // Create lead for the company (only if company is new or no existing lead)
+    //         const existingLeads = await storage.getLeadsByCompany(company.id, organizationId);
+    //         if (existingLeads.length === 0) {
+    //           // Extract assignment data if provided (optional in CSV)
+    //           const assignedTo = values[18] || null; // Optional assignedTo field in CSV
+    //           const universeStatus = assignedTo ? 'assigned' : 'open';
               
-              await storage.createLead({
-                organizationId,
-                companyId: company.id,
-                stage: 'universe',
-                universeStatus,
-                assignedTo
-              });
-            }
+    //           await storage.createLead({
+    //             organizationId,
+    //             companyId: company.id,
+    //             stage: 'universe',
+    //             universeStatus,
+    //             assignedTo
+    //           });
+    //         }
 
-            // Extract contact data if provided
-            const contactData = {
-              organizationId,
-              companyId: company.id,
-              name: values[13] || null,
-              designation: values[14] || null,
-              email: values[15] || null,
-              phone: values[16] || null,
-              linkedinProfile: values[17] || null,
-              isPrimary: true
-            };
+    //         // Extract contact data if provided
+    //         const contactData = {
+    //           organizationId,
+    //           companyId: company.id,
+    //           name: values[13] || null,
+    //           designation: values[14] || null,
+    //           email: values[15] || null,
+    //           phone: values[16] || null,
+    //           linkedinProfile: values[17] || null,
+    //           isPrimary: true
+    //         };
 
-            // Create contact if any contact data is provided
-            if (contactData.name || contactData.email || contactData.phone) {
-              const contact = await storage.createContact(contactData);
-              results.successfulContacts++;
+    //         // Create contact if any contact data is provided
+    //         if (contactData.name || contactData.email || contactData.phone) {
+    //           const contact = await storage.createContact(contactData);
+    //           results.successfulContacts++;
               
-              // Update lead POC count and status after creating contact (same logic as contact creation route)
-              try {
-                const companyLeads = await storage.getLeadsByCompany(company.id, organizationId);
+    //           // Update lead POC count and status after creating contact (same logic as contact creation route)
+    //           try {
+    //             const companyLeads = await storage.getLeadsByCompany(company.id, organizationId);
                 
-                for (const lead of companyLeads) {
-                  // Get total contacts for this company to update POC count
-                  const companyContacts = await storage.getContactsByCompany(company.id, organizationId);
-                  const pocCount = companyContacts.length;
+    //             for (const lead of companyLeads) {
+    //               // Get total contacts for this company to update POC count
+    //               const companyContacts = await storage.getContactsByCompany(company.id, organizationId);
+    //               const pocCount = companyContacts.length;
                   
-                  // Determine POC completion status based on contact completeness
-                  let pocCompletionStatus = 'red'; // Default
-                  if (pocCount > 0) {
-                    const completeContacts = companyContacts.filter(c => c.isComplete);
-                    if (completeContacts.length >= 1) {
-                      pocCompletionStatus = pocCount >= 3 ? 'green' : 'amber';
-                    }
-                  }
+    //               // Determine POC completion status based on contact completeness
+    //               let pocCompletionStatus = 'red'; // Default
+    //               if (pocCount > 0) {
+    //                 const completeContacts = companyContacts.filter(c => c.isComplete);
+    //                 if (completeContacts.length >= 1) {
+    //                   pocCompletionStatus = pocCount >= 3 ? 'green' : 'amber';
+    //                 }
+    //               }
                   
-                  // Update the lead's POC fields
-                  await storage.updateLead(lead.id, organizationId, {
-                    pocCount,
-                    pocCompletionStatus
-                  });
-                }
-              } catch (updateError) {
-                console.error('Error updating lead POC status for CSV row:', i + 1, updateError);
-                // Don't fail the row processing if POC update fails
-              }
+    //               // Update the lead's POC fields
+    //               await storage.updateLead(lead.id, organizationId, {
+    //                 pocCount,
+    //                 pocCompletionStatus
+    //               });
+    //             }
+    //           } catch (updateError) {
+    //             console.error('Error updating lead POC status for CSV row:', i + 1, updateError);
+    //             // Don't fail the row processing if POC update fails
+    //           }
+    //         }
+
+    //       } catch (error: any) {
+    //         results.errors.push({ 
+    //           row: i + 1, 
+    //           error: error.message || 'Failed to process row' 
+    //         });
+    //       }
+    //     }
+
+    //     res.json({
+    //       success: true,
+    //       message: `Upload completed: ${results.successfulCompanies} companies created, ${results.successfulContacts} contacts created`,
+    //       results: {
+    //           ...results,
+    //           createdCompanyIds, // ✅ new field added
+    //         },
+    //     });
+
+    //   } catch (error: any) {
+    //     console.error('Error processing CSV upload:', error);
+    //     res.status(500).json({ message: error.message || 'Failed to process CSV upload' });
+    //   }
+    // });
+
+    function parseNumber(val: string | null | undefined): number | null {
+  if (!val) return null;
+  const num = parseFloat(val);
+  return isNaN(num) ? null : num;
+}
+
+
+app.post(
+  '/api/companies/csv-upload',
+  authMiddleware,
+  requireRole(['partner', 'admin', 'analyst']),
+  async (req: any, res) => {
+    try {
+      const currentUser = req.verifiedUser;
+      if (!currentUser || !currentUser.organizationId) {
+        return res.status(401).json({ message: 'User organization not found' });
+      }
+
+      const { csvData } = req.body;
+      if (!csvData || typeof csvData !== 'string') {
+        return res.status(400).json({ message: 'CSV data is required' });
+      }
+      console.log('========================================');  
+      console.log('Received CSV data for upload');
+      console.log('========================================');  
+
+
+      const organizationId = currentUser.organizationId;
+      const lines = csvData.split('\n').filter((line) => line.trim());
+      if (lines.length < 2) {
+        return res
+          .status(400)
+          .json({ message: 'CSV must contain header row and at least one data row' });
+      }
+
+      const headers = lines[0].split(',').map((h) => h.replace(/"/g, '').trim());
+      const results = {
+        totalRows: lines.length - 1,
+        successfulCompanies: 0,
+        successfulLeads: 0,
+        successfulContacts: 0,
+        errors: [] as Array<{ row: number; error: string }>,
+      };
+      const createdCompanyIds: number[] = [];
+
+      // Process each data row
+      for (let i = 1; i < lines.length; i++) {
+        try {
+          const values = lines[i].split(',').map((v) => v.replace(/"/g, '').trim());
+          if (values.length !== headers.length) {
+            results.errors.push({ row: i + 1, error: 'Column count mismatch' });
+            continue;
+          }
+          console.log('Processing CSV row:', i + 1, values);
+
+        const companyData = {
+  name: values[0] || '',
+  sector: values[1] || null,
+  subSector: values[2] || null,
+  location: values[3] || null,
+  foundedYear: parseNumber(values[4]),
+  businessDescription: values[5] || null,
+  products: values[6] || null,
+  website: values[7] || null,
+  industry: values[8] || null,
+  financialYear: values[9] || null,
+  revenueInrCr: parseNumber(values[10]),
+  ebitdaInrCr: parseNumber(values[11]),
+  patInrCr: parseNumber(values[12])
+};
+
+
+          if (!companyData.name) {
+            results.errors.push({ row: i + 1, error: 'Company name is required' });
+            continue;
+          }
+          if (!companyData.sector) {
+            results.errors.push({ row: i + 1, error: 'Sector is required' });
+            continue;
+          }
+
+          // Create company with deduplication
+          const companyResult = await storage.createCompanyWithDeduplication(
+            companyData,
+            organizationId
+          );
+          const company = companyResult.company;
+          const isExisting = companyResult.isExisting;
+          if (!isExisting) {
+            results.successfulCompanies++;
+            createdCompanyIds.push(company.id);
+          }
+
+          // Determine universe status
+          const assignedTo =  null;
+          const universeStatus = assignedTo ? 'assigned' : 'open';
+          const ownerAnalystId =
+            currentUser.role === 'analyst' ? currentUser.id : null;
+
+          // Create lead for this company (same as individual route)
+          const lead = await storage.createLead({
+            organizationId,
+            companyId: Number(company.id),
+            stage: 'universe',
+            universeStatus,
+            ownerAnalystId,
+         assignedTo: assignedTo || null, 
+            pocCount: 0,
+            pocCompletionStatus: 'red',
+            pipelineValue: null,
+            probability: '0',
+            notes: null,
+          });
+          results.successfulLeads++;
+
+          // Activity logs (optional best-effort)
+          try {
+            if (!isExisting) {
+              await ActivityLogService.logCompanyCreated(
+                organizationId,
+                currentUser.id,
+                company.id,
+                company.name
+              );
             }
 
-          } catch (error: any) {
-            results.errors.push({ 
-              row: i + 1, 
-              error: error.message || 'Failed to process row' 
-            });
+            await ActivityLogService.logLeadCreated(
+              organizationId,
+              currentUser.id,
+              lead.id,
+              company.id,
+              company.name,
+              'universe'
+            );
+
+            if (assignedTo) {
+              const assignedUser = await storage.getUser(assignedTo);
+              const assignedToName = assignedUser
+                ? `${assignedUser.firstName || ''} ${assignedUser.lastName || ''}`.trim() ||
+                  assignedUser.email
+                : undefined;
+
+              await ActivityLogService.logLeadAssigned(
+                organizationId,
+                currentUser.id,
+                lead.id,
+                company.id,
+                company.name,
+                assignedTo,
+                assignedToName
+              );
+            }
+          } catch (logError) {
+            console.error('Error logging activity for CSV row:', i + 1, logError);
           }
+
+          // Extract and create contact
+          const contactData = {
+            organizationId,
+            companyId: company.id,
+            name: values[13] || null,
+            designation: values[14] || null,
+            email: values[15] || null,
+            phone: values[16] || null,
+            linkedinProfile: values[17] || null,
+            isPrimary: true,
+          };
+
+          if (contactData.name || contactData.email || contactData.phone) {
+            await storage.createContact(contactData);
+            results.successfulContacts++;
+          }
+        } catch (error: any) {
+          console.error('Row processing error:', error);
+          results.errors.push({
+            row: i + 1,
+            error: error.message || 'Failed to process row',
+          });
         }
-
-        res.json({
-          success: true,
-          message: `Upload completed: ${results.successfulCompanies} companies created, ${results.successfulContacts} contacts created`,
-          results
-        });
-
-      } catch (error: any) {
-        console.error('Error processing CSV upload:', error);
-        res.status(500).json({ message: error.message || 'Failed to process CSV upload' });
       }
-    });
+
+      res.json({
+        success: true,
+        message: `Upload completed: ${results.successfulCompanies} companies, ${results.successfulLeads} leads, ${results.successfulContacts} contacts`,
+        results: { ...results, createdCompanyIds },
+      });
+    } catch (error: any) {
+      console.error('Error processing CSV upload:', error);
+      res
+        .status(500)
+        .json({ message: error.message || 'Failed to process CSV upload' });
+    }
+  }
+);
+
 
     // Populate dummy data - DEV ONLY
     app.post('/api/dev/populate-data', authMiddleware, requireRole(['admin']), async (req: any, res) => {
@@ -2925,6 +3140,47 @@ import { validateIntParam, validateResourceExists, validateStage } from "./middl
       }
     });
 
+
+   // ✅ Bulk create leads using Drizzle ORM
+
+    app.post("/api/leads/bulk-create", authMiddleware, async (req: any, res) => {
+      try {
+        const { companyIds, ownerId } = req.body;
+
+        // Validate input
+        if (!Array.isArray(companyIds) || companyIds.length === 0) {
+          return res.status(400).json({ message: "No company IDs provided" });
+        }
+
+        // Prepare lead entries
+        const newLeads = companyIds.map((id: number) => ({
+          companyId: id,
+          stage: "universe",
+          ownerId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }));
+
+        // Insert all leads
+        await db.insert(leads).values(newLeads);
+
+        // Respond success
+        res.status(201).json({
+          message: "Leads created successfully",
+          createdLeads: newLeads.length,
+          total: newLeads.length,
+        });
+      } catch (error: any) {
+        console.error("Error creating leads:", error);
+        res.status(500).json({
+          message: "Failed to create leads",
+          error: error.message,
+        });
+      }
+    });
+
+    
+
     app.get('/api/outreach/lead/:leadId', authMiddleware, validateIntParam('leadId'), async (req: any, res) => {
       try {
         // Verify role and assignment access
@@ -3317,13 +3573,17 @@ import { validateIntParam, validateResourceExists, validateStage } from "./middl
     // Individual Lead Creation Route with Deduplication
     app.post('/api/leads/individual', authMiddleware, requireRole(['analyst', 'partner', 'admin']), async (req: any, res) => {
       try {
+        console.log('Creating individual lead - request body:', req.body);
+        console.log('Verified user:', req.verifiedUser);
         const currentUser = req.verifiedUser;
         if (!currentUser || !currentUser.organizationId) {
           return res.status(401).json({ message: 'User organization not found' });
         }
+           console.log("current user:", currentUser);
 
         // Validate the form data
         const formData = individualLeadFormSchema.parse(req.body);
+        console.log('Creating individual lead with data:', formData);
         
         // Create company with deduplication
         const companyResult = await storage.createCompanyWithDeduplication({

@@ -319,30 +319,64 @@ export class DatabaseStorage implements IStorage {
     return company;
   }
 
-  async createCompanyWithDeduplication(companyData: InsertCompanyData, organizationId: number): Promise<{ company: Company; isExisting: boolean }> {
-    // Normalize company name for deduplication check
-    const normalizedName = companyData.name?.toLowerCase().trim();
-    if (!normalizedName) {
-      throw new Error("Company name is required");
-    }
+  // async createCompanyWithDeduplication(companyData: InsertCompanyData, organizationId: number): Promise<{ company: Company; isExisting: boolean }> {
+  //   // Normalize company name for deduplication check
+  //   const normalizedName = companyData.name?.toLowerCase().trim();
+  //   if (!normalizedName) {
+  //     throw new Error("Company name is required");
+  //   }
 
-    // Check if company already exists
-    const existingCompany = await this.getCompanyByNormalizedName(normalizedName, organizationId);
+  //   // Check if company already exists
+  //   const existingCompany = await this.getCompanyByNormalizedName(normalizedName, organizationId);
     
+  //   if (existingCompany) {
+  //     return { company: existingCompany, isExisting: true };
+  //   }
+
+  //   // Create new company with normalized name
+  //   const newCompanyData = {
+  //     ...companyData,
+  //     organizationId,
+  //     normalizedName,
+  //   };
+
+  //   const company = await this.createCompany(newCompanyData);
+  //   return { company, isExisting: false };
+  // }
+
+
+  async createCompanyWithDeduplication(companyData: any, organizationId: number) {
+    // Normalize company name
+    const normalizedName = companyData.name?.toLowerCase().trim();
+    if (!normalizedName) throw new Error("Company name is required");
+
+    // Case-insensitive check for existing company in same organization
+    const [existingCompany] = await db
+      .select()
+      .from(companies)
+      .where(
+        and(
+          eq(companies.organizationId, organizationId),
+          sql`LOWER(TRIM(${companies.name})) = ${normalizedName}`
+        )
+      );
+
     if (existingCompany) {
       return { company: existingCompany, isExisting: true };
     }
 
-    // Create new company with normalized name
-    const newCompanyData = {
-      ...companyData,
-      organizationId,
-      normalizedName,
-    };
+    // Create new company record
+    const [company] = await db
+      .insert(companies)
+      .values({
+        ...companyData,
+        organizationId,
+        normalizedName,
+      })
+      .returning();
 
-    const company = await this.createCompany(newCompanyData);
     return { company, isExisting: false };
-  }
+    }
 
   async bulkCreateCompaniesWithDeduplication(companiesData: InsertCompanyData[], organizationId: number): Promise<Array<{ company: Company; isExisting: boolean; originalIndex: number }>> {
     const results: Array<{ company: Company; isExisting: boolean; originalIndex: number }> = [];

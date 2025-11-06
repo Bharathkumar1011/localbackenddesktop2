@@ -6,6 +6,7 @@ import cors from "cors";
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+console.log("✅ Server starting wisafasfasfth env:", process.env.NODE_ENV);
 
 // app.use(cors({ origin: "http://localhost:5173", credentials: true }));
 // ✅ Allow both localhost (for dev) and your deployed Vercel frontend (for production)
