@@ -3464,9 +3464,11 @@ app.post(
     });
 
     // Comprehensive audit logs route for admin/partner audit page
-    app.get('/activity-logs', authMiddleware, requireRole(['admin', 'partner']), async (req: any, res) => {
+    app.get('/api/activity-logs', authMiddleware, requireRole(['admin', 'partner']), async (req: any, res) => {
       try {
         const currentUser = req.verifiedUser || await storage.getUser(req.user?.claims?.sub);
+        console.log('>>> Current user:', currentUser?.id, currentUser?.organizationId);
+
         if (!currentUser || !currentUser.organizationId) {
           return res.status(401).json({ message: 'User organization not found' });
         }
@@ -3492,7 +3494,7 @@ app.post(
     });
 
     // Activity logging routes for comprehensive audit trail
-    app.get('/activity-log', authMiddleware, async (req: any, res) => {
+    app.get('/api/activity-log', authMiddleware, async (req: any, res) => {
       try {
         const currentUser = req.verifiedUser || await storage.getUser(req.user?.claims?.sub);
         if (!currentUser || !currentUser.organizationId) {
@@ -3511,7 +3513,7 @@ app.post(
       }
     });
 
-    app.post('/activity-log', authMiddleware, async (req: any, res) => {
+    app.post('/api/activity-log', authMiddleware, async (req: any, res) => {
       try {
         const currentUser = req.verifiedUser || await storage.getUser(req.user?.claims?.sub);
         if (!currentUser || !currentUser.organizationId) {
