@@ -11,6 +11,7 @@ import {
   activityLog,
   dealOutcomes,
   invitations,
+  leadRemarks,
   type User,
   type UpsertUser,
   type Organization,
@@ -34,6 +35,7 @@ import {
   type UpsertDealOutcome,
   type InsertInvitationData,
 } from "./shared/schema.js";
+import { leadActionables } from "./shared/schema.js";
 import { db } from "./db";
 import { eq, and, desc, sql, ilike, or, gte, lte, count, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -205,6 +207,80 @@ export class DatabaseStorage implements IStorage {
     const [organization] = await db.select().from(organizations).where(eq(organizations.adminEmail, email));
     return organization;
   }
+  
+    async getLeadRemarks(leadId: number, organizationId: number) {
+    return db
+      .select()
+      .from(leadRemarks)
+      .where(and(
+        eq(leadRemarks.leadId, leadId),
+        eq(leadRemarks.organizationId, organizationId)
+      ))
+      .orderBy(desc(leadRemarks.createdAt));
+  }
+
+  async addLeadRemark(leadId: number, organizationId: number, userId: string, remark: string) {
+    const [inserted] = await db.insert(leadRemarks).values({
+      leadId,
+      organizationId,
+      userId,
+      remark,
+    }).returning();
+
+    return inserted;
+  }
+
+  async deleteLeadRemark(id: number, organizationId: number) {
+    return db
+      .delete(leadRemarks)
+      .where(
+        and(
+          eq(leadRemarks.id, id),
+          eq(leadRemarks.organizationId, organizationId)
+        )
+      );
+  }
+
+
+
+
+// ---- ACTIONABLES ----
+async getLeadActionables(leadId: number, organizationId: number) {
+  return db
+    .select()
+    .from(leadActionables)
+    .where(
+      and(
+        eq(leadActionables.leadId, leadId),
+        eq(leadActionables.organizationId, organizationId)
+      )
+    )
+    .orderBy(desc(leadActionables.createdAt));
+}
+
+async addLeadActionable(leadId: number, organizationId: number, userId: string, text: string) {
+  const [inserted] = await db
+    .insert(leadActionables)
+    .values({
+      leadId,
+      organizationId,
+      userId,
+      text,
+    })
+    .returning();
+  return inserted;
+}
+
+async deleteLeadActionable(id: number, organizationId: number) {
+  return db
+    .delete(leadActionables)
+    .where(
+      and(
+        eq(leadActionables.id, id),
+        eq(leadActionables.organizationId, organizationId)
+      )
+    );
+}
 
   // User operations
   // (IMPORTANT) these user operations are mandatory for Replit Auth.

@@ -2170,6 +2170,37 @@ app.post(
       }
     });
 
+    // PATCH: Update only notes / remarks for a lead
+    app.patch('/api/leads/:id', authMiddleware, validateResourceExists('lead'), async (req: any, res) => {
+      try {
+        const currentUser = req.verifiedUser;
+        if (!currentUser || !currentUser.organizationId) {
+          return res.status(401).json({ message: 'User organization not found' });
+        }
+
+        const { notes } = req.body;
+        if (notes === undefined) {
+          return res.status(400).json({ message: 'Notes field is required' });
+        }
+
+        // Only update notes field — nothing else
+        const updated = await storage.updateLead(
+          parseInt(req.params.id),
+          currentUser.organizationId,
+          { notes }
+        );
+
+        res.json(updated);
+      } catch (error) {
+        console.error('Error updating notes:', error);
+        res.status(400).json({
+          message: 'Failed to update notes',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        });
+      }
+    });
+
+
     // PATCH route for manual stage transitions: qualified → outreach, outreach → pitching, pitching → mandates
     app.patch('/api/leads/:id/stage', authMiddleware, validateResourceExists('lead'), async (req: any, res) => {
       try {
@@ -2564,6 +2595,8 @@ app.post(
         res.status(400).json({ message: 'Failed to bulk assign leads', error: error instanceof Error ? error.message : 'Unknown error' });
       }
     });
+
+
 
     // Hierarchical assignment endpoints for Partner→Analyst→Intern system
     

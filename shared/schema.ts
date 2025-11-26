@@ -148,6 +148,32 @@ export const leads = pgTable("leads", {
   stageUpdatedAt: timestamp("stage_updated_at").defaultNow(),
 });
 
+// Lead remarks table for internal comments
+export const leadRemarks = pgTable("lead_remarks", {
+  id: serial("id").primaryKey(),
+  leadId: integer("lead_id")
+    .notNull()
+    .references(() => leads.id),
+  organizationId: integer("organization_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  remark: text("remark").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+
+// Lead Actionables table
+export const leadActionables = pgTable("lead_actionables", {
+  id: serial("id").primaryKey(),
+  leadId: integer("lead_id")
+    .notNull()
+    .references(() => leads.id),
+  organizationId: integer("organization_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+
 // Lead assignments history
 export const leadAssignments = pgTable("lead_assignments", {
   id: serial("id").primaryKey(),
